@@ -12,7 +12,10 @@ struct MainTabView: View {
     @State private var selectedTab = 0
     @ObservedObject private var cartManager = CartManager.shared
     @ObservedObject private var tabBarManager = TabBarManager.shared
-    
+
+    // Floating bar: 52pt buttons + 12pt bottom padding, plus a small gap.
+    private let floatingBarClearance: CGFloat = 52 + 12 + 4
+
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
@@ -24,7 +27,9 @@ struct MainTabView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .tag(1)
 
-                CartView()
+                // Keep the checkout button clear of the floating bar,
+                // which sits over the bottom of this tab.
+                CartView(bottomBarClearance: tabBarManager.isHidden ? 0 : floatingBarClearance)
                     .toolbar(.hidden, for: .tabBar)
                     .tag(2)
 

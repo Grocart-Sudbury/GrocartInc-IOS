@@ -16,6 +16,9 @@ struct CartView: View {
     // Frozen at tap time — never cleared by cart/pricing resets while navigated
     @State private var checkoutPricing: CartPricingResponse? = nil
     @State private var minOrderError: String? = nil
+    // Extra bottom space so the checkout button sits above the floating
+    // tab bar. 0 when the cart opens as a sheet (no bar showing).
+    var bottomBarClearance: CGFloat = 0
 
     var body: some View {
         NavigationView {
@@ -299,7 +302,7 @@ struct CartView: View {
                 .background(viewModel.pricing != nil ? Color.grocartGreen : Color.grocartGreen.opacity(0.5))
                 .cornerRadius(16)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.bottom, 12 + bottomBarClearance)
             }
             .disabled(viewModel.pricing == nil)
         }

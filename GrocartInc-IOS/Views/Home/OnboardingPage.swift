@@ -57,15 +57,6 @@ struct OnboardingView: View {
                 OnboardingFeature(icon: "location.circle.fill", text: "Your location is never stored or shared")
             ],
             gradientColors: [Color(red: 0.2, green: 0.6, blue: 0.9), Color(red: 0.1, green: 0.4, blue: 0.8)]
-        ),
-        OnboardingPage(
-            icon: "hands.clap.fill",
-            iconSecondary: "heart.fill",
-            title: "ഹൃദയം നിറഞ്ഞ\nനന്ദി!",
-            subtitle: "ഈ ആപ്പ് ഡൗൺലോഡ് ചെയ്ത് ഞങ്ങളെ വിശ്വസിച്ചതിന് ആത്മാർത്ഥമായ നന്ദി. നിങ്ങളുടെ പിന്തുണ ഇല്ലാതെ ഇത് സാധ്യമാകുമായിരുന്നില്ല.",
-            highlight: "നിങ്ങൾ ഞങ്ങളുടെ ഏറ്റവും വലിയ ശക്തി",
-            features: [],
-            gradientColors: [Color(red: 0.95, green: 0.55, blue: 0.2), Color(red: 0.9, green: 0.35, blue: 0.15)]
         )
     ]
     
@@ -114,10 +105,11 @@ struct OnboardingView: View {
                     
                     // Action Button
                     Button(action: {
+                        // Leaving the "Find Stores Near You" page asks for location.
+                        if currentPage == 1 {
+                            LocationManager.shared.requestLocationIfNeeded()
+                        }
                         if currentPage < pages.count - 1 {
-                            if currentPage == 1 {
-                                LocationManager.shared.requestLocationIfNeeded()
-                            }
                             withAnimation {
                                 currentPage += 1
                             }
