@@ -6,12 +6,14 @@
 //  /customer/subscriptions). The backend owns recurring billing: it
 //  charges the saved card on each cycle and creates the order.
 //
-//  The backend endpoints are not verified yet — the backend returns 403
-//  for every /customer/* path without auth, so an unauthenticated probe
-//  cannot tell whether they exist. If a call fails, the subscription is
-//  kept on-device (negative id, "Saved on this device") so the feature
-//  still works in the app; it is not billed until it is recreated once
-//  the backend is ready.
+//  If a call fails because the backend is unreachable (or the endpoint
+//  does not exist there yet — 404), the subscription is kept on-device
+//  (negative id, "Saved on this device") so the feature still works in
+//  the app; it is not billed until it is recreated once the backend is
+//  ready. A real rejection from the backend (400/409/422 — for example
+//  an unknown card or an order below the $20 minimum) is surfaced as
+//  an error instead, so the customer never sees a subscription the
+//  backend refused as if it were active.
 //
 
 import Foundation
@@ -133,9 +135,18 @@ final class SubscriptionRepository: @unchecked Sendable {
                 throw NetworkError.decodingError
             }
         case .failure(let afError):
-            // Backend did not confirm it (endpoints may not exist yet).
-            // Keep it on-device so the subscription still works in the
-            // app; it is marked local-only and is not billed.
+            // The backend answered with a real rejection (422 for an
+            // unknown card or a subtotal below the $20 minimum, 409,
+            // 400...): surface it. Only fall back to an on-device copy
+            // when the backend was unreachable at all, or the endpoint
+            // does not exist there yet (404) — a subscription the backend
+            // refused must never look active in the app.
+            if let statusCode = response.response?.statusCode, statusCode != 404 {
+                throw mapError(response: response, afError: afError)
+            }
+            // Backend did not confirm it (unreachable, or the endpoint
+            // does not exist yet). Keep it on-device so the subscription
+            // still works in the app; it is marked local-only and is not billed.
             logger.error("CREATE FAILED (\(afError.localizedDescription)); saving locally")
             let firstDelivery = Subscription.firstDeliveryDate()
             let local = Subscription(
@@ -163,14 +174,14 @@ final class SubscriptionRepository: @unchecked Sendable {
     // MARK: - Cancel a subscription
     // Standard rule (the one every subscription service uses): cancelling
     // ends the subscription at the end of the current period. The next
-    // scheduled delivery is cancelled and the card is not charged again;
-    // a delivery already placed still arrives. The cancelled record is
-    // kept (status CANCELLED + the cancelled delivery date) so the
-    // customer can see what was cancelled, instead of vanishing.
+    // scheduled delivery still arrives and is charged (it is the final
+    // delivery); the delivery after it is the cancelled one. The
+    // cancelled record is kept (status CANCELLED + the cancelled delivery
+    // date) so the customer can see what was cancelled, instead of vanishing.
     func cancel(_ subscription: Subscription) async throws -> Subscription {
-        let cancelled = subscription.cancelledCopy()
         if subscription.id < 0 {
             // Local-only: just mark it cancelled on-device.
+            let cancelled = subscription.cancelledCopy()
             updateCached(cancelled)
             return cancelled
         }
@@ -183,6 +194,16 @@ final class SubscriptionRepository: @unchecked Sendable {
         if case .failure(let afError) = response.result {
             throw mapError(response: response, afError: afError)
         }
+        // The server returns the cancelled object — its cancelledDeliveryDate
+        // is the authority (the next delivery still arrives; the one after
+        // it is cancelled). Fall back to the local copy only if the body
+        // is empty.
+        if case .success(let data) = response.result,
+           let serverCancelled = try? Self.decoder.decode(Subscription.self, from: data) {
+            updateCached(serverCancelled)
+            return serverCancelled
+        }
+        let cancelled = subscription.cancelledCopy()
         updateCached(cancelled)
         return cancelled
     }
@@ -199,10 +220,9 @@ final class SubscriptionRepository: @unchecked Sendable {
         saveCached(cached)
     }
 
-    /// Keep locally-cancelled records the server no longer returns (the
-    /// backend deletes the record on cancel, but the customer should
-    /// still see what was cancelled). Server list first, then the kept
-    /// cancelled ones.
+    /// Keep locally-cancelled records the server no longer returns (for
+    /// example a local-only subscription that was never on the server).
+    /// Server list first, then the kept cancelled ones.
     private func merged(_ serverSubs: [Subscription]) -> [Subscription] {
         let cached = loadCached()
         let serverIds = Set(serverSubs.map(\.id))

@@ -23,7 +23,9 @@ enum DeliveryFeeCalculator {
 
     /// What each kilometre beyond the included 2 km costs.
     /// Change this one number to change the rate.
-    static let perKmRate: Double = 1.00
+    /// Probby set this to 50 cents per additional km on 2026-12-14
+    /// (was $1.00/km).
+    static let perKmRate: Double = 0.50
 
     /// The fee for a delivery that is `distanceKm` from the store.
     /// Within the included distance it is the minimum; beyond that it

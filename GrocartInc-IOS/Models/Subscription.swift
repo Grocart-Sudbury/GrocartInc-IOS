@@ -9,10 +9,10 @@
 //
 //  Cancellation follows the standard rule every subscription service
 //  uses: cancelling ends the subscription at the end of the current
-//  period. The next scheduled delivery is the one that gets cancelled
-//  and the card is not charged again; a delivery already placed still
-//  arrives. The cancelled record is kept (status CANCELLED + the
-//  cancelled delivery date) so the customer can see what was cancelled.
+//  period. The next scheduled delivery still arrives and is charged
+//  (it is the final delivery); the delivery after it is the cancelled
+//  one. The cancelled record is kept (status CANCELLED + the cancelled
+//  delivery date) so the customer can see what was cancelled.
 //
 
 import Foundation
@@ -86,9 +86,10 @@ struct Subscription: Codable, Identifiable, Hashable {
     let nextDeliveryDate: String?
     let status: SubscriptionStatus
     let createdAt: String?
-    /// The next delivery that was cancelled when the subscription was
-    /// cancelled — the renewal at the end of the current period.
-    /// Nil while the subscription is active.
+    /// The delivery that was cancelled when the subscription was
+    /// cancelled: the delivery AFTER the next scheduled one (the next
+    /// delivery still arrives as the final delivery). Nil while the
+    /// subscription is active.
     let cancelledDeliveryDate: String?
 
     /// Local-only subscriptions use a negative id. They are created
@@ -112,11 +113,17 @@ struct Subscription: Codable, Identifiable, Hashable {
     }
 
     /// A copy of this subscription as cancelled under the standard rule:
-    /// the next scheduled delivery (the renewal at the end of the current
-    /// period) is the one that gets cancelled; the record is kept so the
-    /// customer can see what was cancelled.
+    /// the next scheduled delivery still arrives (it is the final
+    /// delivery); the delivery after it — one interval out — is the one
+    /// that gets cancelled. The record is kept so the customer can see
+    /// what was cancelled.
     func cancelledCopy() -> Subscription {
-        Subscription(
+        var cancelledDate = nextDeliveryDate
+        if let raw = nextDeliveryDate, let date = Self.parseBackendDate(raw),
+           let next = Calendar.current.date(byAdding: .day, value: frequency.daysInterval, to: date) {
+            cancelledDate = Self.backendDateString(next)
+        }
+        return Subscription(
             id: id,
             storeId: storeId,
             storeName: storeName,
@@ -130,8 +137,20 @@ struct Subscription: Codable, Identifiable, Hashable {
             nextDeliveryDate: nextDeliveryDate,
             status: .cancelled,
             createdAt: createdAt,
-            cancelledDeliveryDate: nextDeliveryDate
+            cancelledDeliveryDate: cancelledDate
         )
+    }
+
+    /// Parse a backend date string ("2026-04-28T10:00:00" or ISO8601) to a Date.
+    static func parseBackendDate(_ raw: String) -> Date? {
+        let local = DateFormatter()
+        local.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        if let date = local.date(from: raw) { return date }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: raw) { return date }
+        let iso2 = ISO8601DateFormatter()
+        return iso2.date(from: raw)
     }
 
     /// The backend sends dates as strings, either LocalDateTime

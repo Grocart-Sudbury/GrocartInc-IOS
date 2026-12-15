@@ -17,7 +17,6 @@ struct ProfileView: View {
     @State private var isDeletingAccount = false
     @State private var showLogin = false
     @State private var showSignUp = false
-    @State private var showPointsHistory = false
 
     private var user: User? { sessionManager.currentUser }
 
@@ -84,19 +83,15 @@ struct ProfileView: View {
                         .padding(.bottom, 10)
 
                         // Points — tap to see the points earned per purchase.
-                        // The link is driven by state on purpose: tapping first
-                        // refreshes the balance, THEN pushes. Refreshing while
-                        // the push is in flight pops this screen straight back
-                        // to Profile, so the refresh must finish first.
-                        NavigationLink(destination: PointsHistoryView(), isActive: $showPointsHistory) {
-                            EmptyView()
-                        }
-                        Button {
-                            Task {
-                                await pointsManager.refresh()
-                                showPointsHistory = true
-                            }
-                        } label: {
+                        // Plain NavigationLink with the card as its label,
+                        // same as the menu rows below (those push fine).
+                        // Programmatic links here never pushed: hidden
+                        // isActive failed, then tag/selection in the
+                        // button background failed too — both verified in
+                        // simulator testing 2026-12-14. The balance is
+                        // refreshed in onAppear below, before any tap, so
+                        // nothing flips shared state mid-push.
+                        NavigationLink(destination: PointsHistoryView()) {
                             VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 10) {
                                 ZStack {
@@ -231,7 +226,12 @@ struct ProfileView: View {
                     }
                 }
             }
-            .onAppear { profileVM.load() }
+            .onAppear {
+                profileVM.load()
+                // Refresh points here, before any tap, so the My Points
+                // card and history screen show the current balance.
+                Task { await pointsManager.refresh() }
+            }
             .sheet(isPresented: $showEditProfile) {
                 EditProfileView(viewModel: profileVM)
             }

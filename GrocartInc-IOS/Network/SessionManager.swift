@@ -128,12 +128,14 @@ final class SessionManager: ObservableObject {
     }
     
     // MARK: - Location Cache Reset
+    // Clear cached store/product data on login so a new account never
+    // sees the previous account's cached data. The chosen delivery
+    // city is a device preference, not account data — wiping it here
+    // (as this used to) left cityName as "Locating..." after every
+    // login, so store fetches for subscriptions/search returned
+    // nothing until the user picked a city again. Fixed 2026-12-14.
     private func resetLocationCache() {
-        UserDefaults.standard.removeObject(forKey: "grocart.selectedCity")
         CacheManager.shared.clearAll()
-        Task { @MainActor in
-            LocationState.shared.cityName = "Locating..."
-        }
     }
 
     // MARK: - Token Expiry Check

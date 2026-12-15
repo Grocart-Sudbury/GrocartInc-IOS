@@ -125,7 +125,14 @@ final class SubscriptionCreateViewModel: ObservableObject {
     func loadStores() async {
         isLoadingStores = true
         do {
-            let city = LocationState.shared.cityName
+            // cityName can still be a placeholder ("Locating..." /
+            // "Location Off") if location was denied and no city was
+            // picked yet; fall back to the saved city so the fetch
+            // doesn't silently return no stores. Fixed 2026-12-14.
+            var city = LocationState.shared.cityName
+            if city.isEmpty || city == "Locating..." || city == "Location Off" {
+                city = UserDefaults.standard.string(forKey: "grocart.selectedCity") ?? city
+            }
             stores = try await StoreRepository.shared.fetchActiveStores(city: city)
         } catch {
             errorMessage = error.localizedDescription
